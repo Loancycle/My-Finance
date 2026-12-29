@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Finance · Private</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+  body{background:#f5f7fb;min-height:100vh;display:flex;justify-content:center;align-items:center}
+
+  /* AUTH SCREEN */
+  #auth-screen{background:#fff;padding:2.5rem 2rem;border-radius:28px;box-shadow:0 20px 40px rgba(0,0,0,.08);width:380px;text-align:center}
+  #auth-screen h1{font-size:2rem;font-weight:600;color:#1e293b;margin-bottom:.5rem}
+  #auth-screen p{color:#64748b;margin-bottom:1.5rem;font-size:.9rem}
+  .login-input{width:100%;padding:.9rem 1.2rem;margin-bottom:1rem;border:1px solid #e2e8f0;border-radius:60px;font-size:1rem;outline:none;transition:.2s}
+  .login-input:focus{border-color:#3b82f6;box-shadow:0 0 0 4px rgba(59,130,246,.15)}
+  .btn-login{width:100%;padding:.9rem;background:#3b82f6;border:none;border-radius:60px;color:#fff;font-weight:600;font-size:1rem;cursor:pointer;transition:.2s;margin-top:.5rem}
+  .btn-login:hover{background:#2563eb}
+  .btn-login:disabled{opacity:.6;cursor:not-allowed}
+  .auth-switch{margin-top:1rem;font-size:.85rem;color:#64748b}
+  .auth-switch a{color:#3b82f6;cursor:pointer;font-weight:600}
+  #auth-error{color:#ef4444;font-size:.85rem;margin-top:.8rem;min-height:1.2rem}
+
+  /* DASHBOARD */
+  #dashboard{display:none;width:100%;max-width:1400px;height:95vh;background:#fff;border-radius:32px;box-shadow:0 20px 40px rgba(0,0,0,.06);overflow:hidden;flex-direction:row}
+  .sidebar{width:230px;background:#fff;border-right:1px solid #eef2f6;padding:1.8rem .8rem;display:flex;flex-direction:column;gap:.5rem}
+  .sidebar-header{font-size:1.2rem;font-weight:700;color:#0f172a;padding:0 1rem 1rem;border-bottom:1px solid #eef2f6;margin-bottom:.8rem}
+  .tab-btn{display:flex;align-items:center;gap:12px;padding:.9rem 1rem;border-radius:16px;background:transparent;border:none;font-size:.95rem;font-weight:500;color:#475569;cursor:pointer;transition:.2s;text-align:left;width:100%}
+  .tab-btn:hover{background:#f1f5f9;color:#0f172a}
+  .tab-btn.active{background:#3b82f6;color:#fff;font-weight:600;box-shadow:0 8px 16px -6px rgba(59,130,246,.4)}
+  #logout-btn{margin-top:auto;padding:.9rem 1rem;border-radius:16px;background:#fee2e2;color:#b91c1c;border:none;font-weight:600;cursor:pointer;font-size:.9rem}
+  #logout-btn:hover{background:#fecaca}
+
+  .main-panel{flex:1;padding:2rem;overflow-y:auto;background:#fafbff}
+  .page{display:none;animation:fade .2s}
+  .page.active{display:block}
+  @keyframes fade{from{opacity:.5}to{opacity:1}}
+  h2{font-size:1.7rem;font-weight:600;color:#0f172a;margin-bottom:1.5rem}
+  .card-grid{display:flex;flex-wrap:wrap;gap:1.5rem;margin-bottom:2rem}
+  .stat-card{background:#fff;padding:1.5rem 1.8rem;border-radius:24px;border:1px solid #edf2f7;flex:1 1 200px}
+  .stat-label{font-size:.8rem;text-transform:uppercase;letter-spacing:.5px;color:#64748b;margin-bottom:.5rem}
+  .stat-value{font-size:1.9rem;font-weight:700;color:#0f172a}
+  .data-table{width:100%;border-collapse:collapse;background:#fff;border-radius:20px;overflow:hidden;margin-top:1rem}
+  .data-table th{text-align:left;padding:1rem 1.2rem;background:#f8fafc;font-weight:600;color:#1e293b;font-size:.85rem;border-bottom:1px solid #e2e8f0}
+  .data-table td{padding:.85rem 1.2rem;border-bottom:1px solid #eef2f6;color:#1e293b;font-size:.9rem}
+  .data-table tr:last-child td{border-bottom:none}
+  .btn-sm{padding:.5rem 1.1rem;background:#3b82f6;border:none;border-radius:40px;color:#fff;font-weight:500;font-size:.8rem;cursor:pointer;margin-right:6px}
+  .btn-sm:hover{background:#2563eb}
+  .btn-outline{background:transparent;border:1px solid #cbd5e1;color:#334155}
+  .btn-outline:hover{background:#f1f5f9}
+  .form-row{display:flex;flex-wrap:wrap;gap:.8rem;margin-bottom:1.5rem;align-items:flex-end}
+  .form-group{display:flex;flex-direction:column;gap:4px;min-width:140px;flex:1 1 140px}
+  .form-group label{font-size:.72rem;font-weight:600;color:#475569;text-transform:uppercase}
+  .form-group input,.form-group select{padding:.7rem 1rem;border:1px solid #e2e8f0;border-radius:14px;font-size:.9rem;background:#fff;outline:none}
+  .form-group input:focus,.form-group select:focus{border-color:#3b82f6}
+  .chart-container{background:#fff;padding:1.5rem;border-radius:24px;border:1px solid #edf2f7;margin-top:1.5rem;max-width:420px}
+  .badge{background:#e6f0ff;color:#2563eb;padding:.2rem .8rem;border-radius:40px;font-size:.72rem;font-weight:600}
+  .empty{text-align:center;color:#94a3b8;padding:1.5rem}
+  .loading{text-align:center;color:#64748b;padding:2rem;font-size:.9rem}
+
+  @media(max-width:800px){
+    #dashboard{flex-direction:column;height:auto}
+    .sidebar{width:100%;flex-direction:row;flex-wrap:wrap;padding:.8rem}
+    .sidebar-header{display:none}
+    .tab-btn{width:auto;padding:.6rem 1rem;font-size:.8rem}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ AUTH SCREEN ============ -->
+<div id="auth-screen">
+  <h1>🔐 My Finance</h1>
+  <p id="auth-subtitle">Sign in to access your private data</p>
+  <input type="email" id="auth-email" class="login-input" placeholder="Email" autocomplete="email">
+  <input type="password" id="auth-password" class="login-input" placeholder="Password (min 6 chars)" autocomplete="current-password">
+  <button class="btn-login" id="auth-submit">Log In</button>
+  <div id="auth-error"></div>
+  <div class="auth-switch">
+    <span id="switch-text">No account yet?</span>
+    <a id="switch-link">Create one</a>
+  </div>
+</div>
+
+<!-- ============ DASHBOARD ============ -->
+<div id="dashboard">
+  <div class="sidebar">
+    <div class="sidebar-header">📊 Menu</div>
+    <button class="tab-btn active" data-tab="summary">🏠 Summary</button>
+    <button class="tab-btn" data-tab="savings">🏦 Savings</button>
+    <button class="tab-btn" data-tab="credit">💳 Credit Cards</button>
+    <button class="tab-btn" data-tab="loans">🏛️ Personal Loans</button>
+    <button class="tab-btn" data-tab="expenses">🧾 Expenses</button>
+    <button id="logout-btn">🚪 Log Out</button>
+  </div>
+
+  <div class="main-panel">
+    <!-- SUMMARY -->
+    <div id="summary-page" class="page active">
+      <h2>📋 Summary</h2>
+      <div class="card-grid" id="summary-cards"></div>
+      <table class="data-table">
+        <thead>
+          <tr><th>Type</th><th>Name / Merchant</th><th>Category / Bank</th><th>Amount</th></tr>
+        </thead>
+        <tbody id="summary-tbody">
+          <tr><td colspan="4" class="loading">Loading your data...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- SAVINGS -->
+    <div id="savings-page" class="page">
+      <h2>🏦 Savings & E-Wallets</h2>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Bank / Wallet</label>
+          <input type="text" id="savings-name" placeholder="e.g. BDO, GCash">
+        </div>
+        <div class="form-group">
+          <label>Amount</label>
+          <input type="number" id="savings-amount" step="0.01" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label>Type</label>
+          <select id="savings-type">
+            <option value="in">Money In (+)</option>
+            <option value="out">Money Out (-)</option>
+          </select>
+        </div>
+        <button class="btn-sm" id="add-savings-btn">Add</button>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Bank / Wallet</th><th>Type</th><th>Amount</th><th>Action</th></tr></thead>
+        <tbody id="savings-tbody"></tbody>
+      </table>
+    </div>
+
+    <!-- CREDIT CARDS -->
+    <div id="credit-page" class="page">
+      <h2>💳 Credit Card Expenses</h2>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Merchant</label>
+          <input type="text" id="credit-merchant" placeholder="e.g. Starbucks">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <select id="credit-category">
+            <option>Food</option>
+            <option>Transport</option>
+            <option>Shopping</option>
+            <option>Bills</option>
+            <option>Entertainment</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Amount</label>
+          <input type="number" id="credit-amount" step="0.01" placeholder="0.00">
+        </div>
+        <button class="btn-sm" id="add-credit-btn">Add Expense</button>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Merchant</th><th>Category</th><th>Amount</th><th>Action</th></tr></thead>
+        <tbody id="credit-tbody"></tbody>
+      </table>
+      <div class="chart-container">
+        <canvas id="creditPieChart" width="350" height="220"></canvas>
+      </div>
+    </div>
+
+    <!-- PERSONAL LOANS -->
+    <div id="loans-page" class="page">
+      <h2>🏛️ Personal Loans</h2>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Bank / Lender</label>
+          <input type="text" id="loan-bank" placeholder="e.g. BPI Personal Loan">
+        </div>
+        <div class="form-group">
+          <label>Principal</label>
+          <input type="number" id="loan-principal" step="0.01" placeholder="0.00">
+        </div>
+        <div class="form-group">
+          <label>Monthly Interest</label>
+          <input type="number" id="loan-interest" step="0.01" placeholder="0.00">
+        </div>
+        <button class="btn-sm" id="add-loan-btn">Add Loan</button>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Lender</th><th>Principal</th><th>Monthly Interest</th><th>Action</th></tr></thead>
+        <tbody id="loans-tbody"></tbody>
+      </table>
+    </div>
+
+    <!-- EXPENSES -->
+    <div id="expenses-page" class="page">
+      <h2>🧾 Daily Expenses</h2>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Description</label>
+          <input type="text" id="expense-desc" placeholder="e.g. Lunch">
+        </div>
+        <div class="form-group">
+          <label>Category</label>
+          <select id="expense-category">
+            <option>Food</option>
+            <option>Transport</option>
+            <option>Bills</option>
+            <option>Shopping</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Amount</label>
+          <input type="number" id="expense-amount" step="0.01" placeholder="0.00">
+        </div>
+        <button class="btn-sm" id="add-expense-btn">Add Expense</button>
+      </div>
+      <table class="data-table">
+        <thead><tr><th>Description</th><th>Category</th><th>Amount</th><th>Action</th></tr></thead>
+        <tbody id="expenses-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   SUPABASE CONFIGURATION (already filled with your project)
+   ============================================================ */
+const SUPABASE_URL = 'https://mgdrgjxkypkgskzwh.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_dgPB_-8cGnOjxHPIUjd06w_Bn5n0E0O';
+
+const { createClient } = supabase;
+const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let currentUser = null;
+let savings = [], creditExpenses = [], loans = [], dailyExpenses = [];
+let creditChart = null;
+let authMode = 'login';
+
+/* ---------- AUTH UI ---------- */
+const authScreen = document.getElementById('auth-screen');
+const dashboard = document.getElementById('dashboard');
+const authError = document.getElementById('auth-error');
+const authSubmit = document.getElementById('auth-submit');
+const switchLink = document.getElementById('switch-link');
+const switchText = document.getElementById('switch-text');
+const authSubtitle = document.getElementById('auth-subtitle');
+
+switchLink.addEventListener('click', () => {
+  authMode = authMode === 'login' ? 'signup' : 'login';
+  if (authMode === 'signup') {
+    authSubmit.textContent = 'Create Account';
+    authSubtitle.textContent = 'Create your private account';
+    switchText.textContent = 'Already have an account?';
+    switchLink.textContent = 'Log in';
+  } else {
+    authSubmit.textContent = 'Log In';
+    authSubtitle.textContent = 'Sign in to access your private data';
+    switchText.textContent = 'No account yet?';
+    switchLink.textContent = 'Create one';
+  }
+  authError.textContent = '';
+});
+
+authSubmit.addEventListener('click', async () => {
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  authError.style.color = '#ef4444';
+  authError.textContent = '';
+
+  if (!email || !password) {
+    authError.textContent = 'Enter email and password.';
+    return;
+  }
+  if (password.length < 6) {
+    authError.textContent = 'Password must be at least 6 characters.';
+    return;
+  }
+
+  authSubmit.disabled = true;
+  authSubmit.textContent = 'Please wait...';
+
+  try {
+    if (authMode === 'signup') {
+      const { error } = await db.auth.signUp({ email, password });
+      if (error) throw error;
+
+      const { data } = await db.auth.getSession();
+      if (!data.session) {
+        authError.style.color = '#10b981';
+        authError.textContent = 'Account created! Check your email to confirm, then log in.';
+        authSubmit.disabled = false;
+        authSubmit.textContent = 'Create Account';
+        return;
+      }
+    } else {
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    }
+  } catch (err) {
+    authError.textContent = err.message || 'Authentication failed.';
+    authSubmit.disabled = false;
+    authSubmit.textContent = authMode === 'signup' ? 'Create Account' : 'Log In';
+  }
+});
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  await db.auth.signOut();
+});
+
+/* ---------- AUTH STATE ---------- */
+db.auth.onAuthStateChange(async (event, session) => {
+  if (session?.user) {
+    currentUser = session.user;
+    authScreen.style.display = 'none';
+    dashboard.style.display = 'flex';
+    await loadAllData();
+  } else {
+    currentUser = null;
+    authScreen.style.display = 'block';
+    dashboard.style.display = 'none';
+    authSubmit.disabled = false;
+    authSubmit.textContent = authMode === 'signup' ? 'Create Account' : 'Log In';
+  }
+});
+
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (data.session?.user) {
+    currentUser = data.session.user;
+    authScreen.style.display = 'none';
+    dashboard.style.display = 'flex';
+    await loadAllData();
+  }
+})();
+
+/* ---------- LOAD DATA ---------- */
+async function loadAllData() {
+  if (!currentUser) return;
+
+  const [s, c, l, e] = await Promise.all([
+    db.from('savings').select('*').order('created_at', { ascending: false }),
+    db.from('credit_expenses').select('*').order('created_at', { ascending: false }),
+    db.from('loans').select('*').order('created_at', { ascending: false }),
+    db.from('expenses').select('*').order('created_at', { ascending: false })
+  ]);
+
+  if (s.error) console.error('savings:', s.error);
+  if (c.error) console.error('credit:', c.error);
+  if (l.error) console.error('loans:', l.error);
+  if (e.error) console.error('expenses:', e.error);
+
+  savings = s.data || [];
+  creditExpenses = c.data || [];
+  loans = l.data || [];
+  dailyExpenses = e.data || [];
+
+  renderAll();
+}
+
+/* ---------- TAB SWITCHING ---------- */
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(btn.dataset.tab + '-page').classList.add('active');
+
+    if (btn.dataset.tab === 'summary') renderSummary();
+    if (btn.dataset.tab === 'credit') renderCreditChart();
+  });
+});
+
+/* ---------- RENDER ALL ---------- */
+function renderAll() {
+  renderSavings();
+  renderCredit();
+  renderLoans();
+  renderExpenses();
+  renderSummary();
+}
+
+function renderSavings() {
+  const tbody = document.getElementById('savings-tbody');
+  if (!savings.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">No savings entries yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = '';
+  savings.forEach(s => {
+    const amt = Number(s.amount);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escapeHtml(s.name)}</td>
+      <td>${s.type === 'in' ? '➕ In' : '➖ Out'}</td>
+      <td>₱${amt.toFixed(2)}</td>
+      <td><button class="btn-sm btn-outline" data-del="savings" data-id="${s.id}">🗑️ Delete</button></td>`;
+    tbody.appendChild(tr);
+  });
+  bindDelete('savings');
+}
+
+function renderCredit() {
+  const tbody = document.getElementById('credit-tbody');
+  if (!creditExpenses.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">No credit expenses yet.</td></tr>';
+    renderCreditChart();
+    return;
+  }
+  tbody.innerHTML = '';
+  creditExpenses.forEach(c => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escapeHtml(c.merchant)}</td>
+      <td><span class="badge">${escapeHtml(c.category)}</span></td>
+      <td>₱${Number(c.amount).toFixed(2)}</td>
+      <td><button class="btn-sm btn-outline" data-del="credit_expenses" data-id="${c.id}">🗑️ Delete</button></td>`;
+    tbody.appendChild(tr);
+  });
+  bindDelete('credit_expenses');
+  renderCreditChart();
+}
+
+function renderLoans() {
+  const tbody = document.getElementById('loans-tbody');
+  if (!loans.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">No loans yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = '';
+  loans.forEach(l => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escapeHtml(l.bank)}</td>
+      <td>₱${Number(l.principal).toFixed(2)}</td>
+      <td>₱${Number(l.interest).toFixed(2)}</td>
+      <td><button class="btn-sm btn-outline" data-del="loans" data-id="${l.id}">🗑️ Delete</button></td>`;
+    tbody.appendChild(tr);
+  });
+  bindDelete('loans');
+}
+
+function renderExpenses() {
+  const tbody = document.getElementById('expenses-tbody');
+  if (!dailyExpenses.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">No daily expenses yet.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = '';
+  dailyExpenses.forEach(e => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escapeHtml(e.description)}</td>
+      <td><span class="badge">${escapeHtml(e.category)}</span></td>
+      <td>₱${Number(e.amount).toFixed(2)}</td>
+      <td><button class="btn-sm btn-outline" data-del="expenses" data-id="${e.id}">🗑️ Delete</button></td>`;
+    tbody.appendChild(tr);
+  });
+  bindDelete('expenses');
+}
+
+function bindDelete(table) {
+  document.querySelectorAll(`button[data-del="${table}"]`).forEach(btn => {
+    btn.onclick = async () => {
+      const id = btn.dataset.id;
+      await db.from(table).delete().eq('id', id);
+      await loadAllData();
+    };
+  });
+}
+
+/* ---------- CREDIT CHART ---------- */
+function renderCreditChart() {
+  const canvas = document.getElementById('creditPieChart');
+  if (!canvas) return;
+
+  const totals = {};
+  creditExpenses.forEach(c => {
+    const cat = c.category || 'Other';
+    totals[cat] = (totals[cat] || 0) + Number(c.amount);
+  });
+
+  const labels = Object.keys(totals);
+  const data = Object.values(totals);
+  const colors = ['#3b82f6','#f97316','#8b5cf6','#10b981','#ef4444','#f59e0b','#64748b'];
+
+  if (creditChart) creditChart.destroy();
+
+  if (!labels.length) {
+    creditChart = new Chart(canvas.getContext('2d'), {
+      type: 'pie',
+      data: { labels: ['No data'], datasets: [{ data: [1], backgroundColor: ['#e2e8f0'] }] }
+    });
+    return;
+  }
+
+  creditChart = new Chart(canvas.getContext('2d'), {
+    type: 'pie',
+    data: {
+      labels,
+      datasets: [{
+        data,
+        backgroundColor: colors.slice(0, labels.length),
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: 'bottom' } }
+    }
+  });
+}
+
+/* ---------- SUMMARY ---------- */
+function renderSummary() {
+  const totalSavings = savings.reduce((a, s) => a + (s.type === 'in' ? Number(s.amount) : -Number(s.amount)), 0);
+  const totalCredit = creditExpenses.reduce((a, c) => a + Number(c.amount), 0);
+  const totalLoanInterest = loans.reduce((a, l) => a + Number(l.interest), 0);
+  const totalDaily = dailyExpenses.reduce((a, e) => a + Number(e.amount), 0);
+
+  document.getElementById('summary-cards').innerHTML = `
+    <div class="stat-card"><div class="stat-label">💰 Net Savings</div><div class="stat-value">₱${totalSavings.toFixed(2)}</div></div>
+    <div class="stat-card"><div class="stat-label">💳 Credit Expenses</div><div class="stat-value">₱${totalCredit.toFixed(2)}</div></div>
+    <div class="stat-card"><div class="stat-label">🏛️ Monthly Loan Interest</div><div class="stat-value">₱${totalLoanInterest.toFixed(2)}</div></div>
+    <div class="stat-card"><div class="stat-label">🧾 Daily Expenses</div><div class="stat-value">₱${totalDaily.toFixed(2)}</div></div>`;
+
+  const tbody = document.getElementById('summary-tbody');
+  tbody.innerHTML = '';
+
+  savings.forEach(s => {
+    const signed = s.type === 'in' ? Number(s.amount) : -Number(s.amount);
+    tbody.innerHTML += `<tr>
+      <td>🏦 Savings</td>
+      <td>${escapeHtml(s.name)}</td>
+      <td>${s.type === 'in' ? 'Deposit' : 'Withdrawal'}</td>
+      <td>₱${signed.toFixed(2)}</td>
+    </tr>`;
+  });
+
+  creditExpenses.forEach(c => {
+    tbody.innerHTML += `<tr>
+      <td>💳 Credit</td>
+      <td>${escapeHtml(c.merchant)}</td>
+      <td>${escapeHtml(c.category)}</td>
+      <td>₱${Number(c.amount).toFixed(2)}</td>
+    </tr>`;
+  });
+
+  loans.forEach(l => {
+    tbody.innerHTML += `<tr>
+      <td>🏛️ Loan</td>
+      <td>${escapeHtml(l.bank)}</td>
+      <td>Interest ₱${Number(l.interest).toFixed(2)}/mo</td>
+      <td>₱${Number(l.principal).toFixed(2)}</td>
+    </tr>`;
+  });
+
+  dailyExpenses.forEach(e => {
+    tbody.innerHTML += `<tr>
+      <td>🧾 Expense</td>
+      <td>${escapeHtml(e.description)}</td>
+      <td>${escapeHtml(e.category)}</td>
+      <td>₱${Number(e.amount).toFixed(2)}</td>
+    </tr>`;
+  });
+
+  if (!tbody.innerHTML) {
+    tbody.innerHTML = '<tr><td colspan="4" class="empty">No data yet. Add entries from the tabs on the left.</td></tr>';
+  }
+}
+
+/* ---------- ADD ACTIONS ---------- */
+document.getElementById('add-savings-btn').addEventListener('click', async () => {
+  const name = document.getElementById('savings-name').value.trim();
+  const amount = parseFloat(document.getElementById('savings-amount').value);
+  const type = document.getElementById('savings-type').value;
+
+  if (!name || isNaN(amount) || amount <= 0) {
+    alert('Enter a valid bank/wallet name and amount.');
+    return;
+  }
+
+  const { error } = await db.from('savings').insert({
+    name, amount, type, user_id: currentUser.id
+  });
+  if (error) return alert('Save failed: ' + error.message);
+
+  document.getElementById('savings-name').value = '';
+  document.getElementById('savings-amount').value = '';
+  await loadAllData();
+});
+
+document.getElementById('add-credit-btn').addEventListener('click', async () => {
+  const merchant = document.getElementById('credit-merchant').value.trim();
+  const category = document.getElementById('credit-category').value;
+  const amount = parseFloat(document.getElementById('credit-amount').value);
+
+  if (!merchant || isNaN(amount) || amount <= 0) {
+    alert('Enter a merchant and amount.');
+    return;
+  }
+
+  const { error } = await db.from('credit_expenses').insert({
+    merchant, category, amount, user_id: currentUser.id
+  });
+  if (error) return alert('Save failed: ' + error.message);
+
+  document.getElementById('credit-merchant').value = '';
+  document.getElementById('credit-amount').value = '';
+  await loadAllData();
+});
+
+document.getElementById('add-loan-btn').addEventListener('click', async () => {
+  const bank = document.getElementById('loan-bank').value.trim();
+  const principal = parseFloat(document.getElementById('loan-principal').value);
+  const interest = parseFloat(document.getElementById('loan-interest').value);
+
+  if (!bank || isNaN(principal) || isNaN(interest)) {
+    alert('Enter all loan fields.');
+    return;
+  }
+
+  const { error } = await db.from('loans').insert({
+    bank, principal, interest, user_id: currentUser.id
+  });
+  if (error) return alert('Save failed: ' + error.message);
+
+  document.getElementById('loan-bank').value = '';
+  document.getElementById('loan-principal').value = '';
+  document.getElementById('loan-interest').value = '';
+  await loadAllData();
+});
+
+document.getElementById('add-expense-btn').addEventListener('click', async () => {
+  const description = document.getElementById('expense-desc').value.trim();
+  const category = document.getElementById('expense-category').value;
+  const amount = parseFloat(document.getElementById('expense-amount').value);
+
+  if (!description || isNaN(amount) || amount <= 0) {
+    alert('Enter a description and amount.');
+    return;
+  }
+
+  const { error } = await db.from('expenses').insert({
+    description, category, amount, user_id: currentUser.id
+  });
+  if (error) return alert('Save failed: ' + error.message);
+
+  document.getElementById('expense-desc').value = '';
+  document.getElementById('expense-amount').value = '';
+  await loadAllData();
+});
+
+/* ---------- UTIL ---------- */
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[c]));
+}
+</script>
+</body>
+</html>
