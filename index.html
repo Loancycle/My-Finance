@@ -10,9 +10,9 @@
   body{background:#f5f7fb;min-height:100vh;display:flex;justify-content:center;align-items:center}
 
   /* AUTH SCREEN */
-  #auth-screen{background:#fff;padding:2.5rem 2rem;border-radius:28px;box-shadow:0 20px 40px rgba(0,0,0,.08);width:380px;text-align:center}
+  #auth-screen{background:#fff;padding:2.5rem 2rem;border-radius:28px;box-shadow:0 20px 40px rgba(0,0,0,.08);width:390px;text-align:center}
   #auth-screen h1{font-size:2rem;font-weight:600;color:#1e293b;margin-bottom:.5rem}
-  #auth-screen p{color:#64748b;margin-bottom:1.5rem;font-size:.9rem}
+  #auth-screen p{color:#64748b;margin-bottom:1.2rem;font-size:.9rem}
   .login-input{width:100%;padding:.9rem 1.2rem;margin-bottom:1rem;border:1px solid #e2e8f0;border-radius:60px;font-size:1rem;outline:none;transition:.2s}
   .login-input:focus{border-color:#3b82f6;box-shadow:0 0 0 4px rgba(59,130,246,.15)}
   .btn-login{width:100%;padding:.9rem;background:#3b82f6;border:none;border-radius:60px;color:#fff;font-weight:600;font-size:1rem;cursor:pointer;transition:.2s;margin-top:.5rem}
@@ -21,6 +21,10 @@
   .auth-switch{margin-top:1rem;font-size:.85rem;color:#64748b}
   .auth-switch a{color:#3b82f6;cursor:pointer;font-weight:600}
   #auth-error{color:#ef4444;font-size:.85rem;margin-top:.8rem;min-height:1.2rem;word-break:break-word}
+  #conn-status{font-size:.78rem;margin-top:.6rem;padding:.4rem .8rem;border-radius:40px;display:inline-block}
+  .conn-ok{background:#dcfce7;color:#166534}
+  .conn-bad{background:#fee2e2;color:#991b1b}
+  .conn-testing{background:#e0f2fe;color:#075985}
 
   /* DASHBOARD */
   #dashboard{display:none;width:100%;max-width:1400px;height:95vh;background:#fff;border-radius:32px;box-shadow:0 20px 40px rgba(0,0,0,.06);overflow:hidden;flex-direction:row}
@@ -73,10 +77,14 @@
 <div id="auth-screen">
   <h1>🔐 My Finance</h1>
   <p id="auth-subtitle">Sign in to access your private data</p>
+
+  <div id="conn-status" class="conn-testing">Checking Supabase connection...</div>
+
   <input type="email" id="auth-email" class="login-input" placeholder="Email" autocomplete="email">
   <input type="password" id="auth-password" class="login-input" placeholder="Password (min 6 chars)" autocomplete="current-password">
   <button class="btn-login" id="auth-submit">Log In</button>
   <div id="auth-error"></div>
+
   <div class="auth-switch">
     <span id="switch-text">No account yet?</span>
     <a id="switch-link">Create one</a>
@@ -114,122 +122,62 @@
     <div id="savings-page" class="page">
       <h2>🏦 Savings & E-Wallets</h2>
       <div class="form-row">
-        <div class="form-group">
-          <label>Bank / Wallet</label>
-          <input type="text" id="savings-name" placeholder="e.g. BDO, GCash">
-        </div>
-        <div class="form-group">
-          <label>Amount</label>
-          <input type="number" id="savings-amount" step="0.01" placeholder="0.00">
-        </div>
-        <div class="form-group">
-          <label>Type</label>
-          <select id="savings-type">
-            <option value="in">Money In (+)</option>
-            <option value="out">Money Out (-)</option>
-          </select>
+        <div class="form-group"><label>Bank / Wallet</label><input type="text" id="savings-name" placeholder="e.g. BDO, GCash"></div>
+        <div class="form-group"><label>Amount</label><input type="number" id="savings-amount" step="0.01" placeholder="0.00"></div>
+        <div class="form-group"><label>Type</label>
+          <select id="savings-type"><option value="in">Money In (+)</option><option value="out">Money Out (-)</option></select>
         </div>
         <button class="btn-sm" id="add-savings-btn">Add</button>
       </div>
-      <table class="data-table">
-        <thead><tr><th>Bank / Wallet</th><th>Type</th><th>Amount</th><th>Action</th></tr></thead>
-        <tbody id="savings-tbody"></tbody>
-      </table>
+      <table class="data-table"><thead><tr><th>Bank / Wallet</th><th>Type</th><th>Amount</th><th>Action</th></tr></thead><tbody id="savings-tbody"></tbody></table>
     </div>
 
     <!-- CREDIT CARDS -->
     <div id="credit-page" class="page">
       <h2>💳 Credit Card Expenses</h2>
       <div class="form-row">
-        <div class="form-group">
-          <label>Merchant</label>
-          <input type="text" id="credit-merchant" placeholder="e.g. Starbucks">
+        <div class="form-group"><label>Merchant</label><input type="text" id="credit-merchant" placeholder="e.g. Starbucks"></div>
+        <div class="form-group"><label>Category</label>
+          <select id="credit-category"><option>Food</option><option>Transport</option><option>Shopping</option><option>Bills</option><option>Entertainment</option><option>Other</option></select>
         </div>
-        <div class="form-group">
-          <label>Category</label>
-          <select id="credit-category">
-            <option>Food</option>
-            <option>Transport</option>
-            <option>Shopping</option>
-            <option>Bills</option>
-            <option>Entertainment</option>
-            <option>Other</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Amount</label>
-          <input type="number" id="credit-amount" step="0.01" placeholder="0.00">
-        </div>
+        <div class="form-group"><label>Amount</label><input type="number" id="credit-amount" step="0.01" placeholder="0.00"></div>
         <button class="btn-sm" id="add-credit-btn">Add Expense</button>
       </div>
-      <table class="data-table">
-        <thead><tr><th>Merchant</th><th>Category</th><th>Amount</th><th>Action</th></tr></thead>
-        <tbody id="credit-tbody"></tbody>
-      </table>
-      <div class="chart-container">
-        <canvas id="creditPieChart" width="350" height="220"></canvas>
-      </div>
+      <table class="data-table"><thead><tr><th>Merchant</th><th>Category</th><th>Amount</th><th>Action</th></tr></thead><tbody id="credit-tbody"></tbody></table>
+      <div class="chart-container"><canvas id="creditPieChart" width="350" height="220"></canvas></div>
     </div>
 
     <!-- PERSONAL LOANS -->
     <div id="loans-page" class="page">
       <h2>🏛️ Personal Loans</h2>
       <div class="form-row">
-        <div class="form-group">
-          <label>Bank / Lender</label>
-          <input type="text" id="loan-bank" placeholder="e.g. BPI Personal Loan">
-        </div>
-        <div class="form-group">
-          <label>Principal</label>
-          <input type="number" id="loan-principal" step="0.01" placeholder="0.00">
-        </div>
-        <div class="form-group">
-          <label>Monthly Interest</label>
-          <input type="number" id="loan-interest" step="0.01" placeholder="0.00">
-        </div>
+        <div class="form-group"><label>Bank / Lender</label><input type="text" id="loan-bank" placeholder="e.g. BPI Personal Loan"></div>
+        <div class="form-group"><label>Principal</label><input type="number" id="loan-principal" step="0.01" placeholder="0.00"></div>
+        <div class="form-group"><label>Monthly Interest</label><input type="number" id="loan-interest" step="0.01" placeholder="0.00"></div>
         <button class="btn-sm" id="add-loan-btn">Add Loan</button>
       </div>
-      <table class="data-table">
-        <thead><tr><th>Lender</th><th>Principal</th><th>Monthly Interest</th><th>Action</th></tr></thead>
-        <tbody id="loans-tbody"></tbody>
-      </table>
+      <table class="data-table"><thead><tr><th>Lender</th><th>Principal</th><th>Monthly Interest</th><th>Action</th></tr></thead><tbody id="loans-tbody"></tbody></table>
     </div>
 
     <!-- EXPENSES -->
     <div id="expenses-page" class="page">
       <h2>🧾 Daily Expenses</h2>
       <div class="form-row">
-        <div class="form-group">
-          <label>Description</label>
-          <input type="text" id="expense-desc" placeholder="e.g. Lunch">
+        <div class="form-group"><label>Description</label><input type="text" id="expense-desc" placeholder="e.g. Lunch"></div>
+        <div class="form-group"><label>Category</label>
+          <select id="expense-category"><option>Food</option><option>Transport</option><option>Bills</option><option>Shopping</option><option>Other</option></select>
         </div>
-        <div class="form-group">
-          <label>Category</label>
-          <select id="expense-category">
-            <option>Food</option>
-            <option>Transport</option>
-            <option>Bills</option>
-            <option>Shopping</option>
-            <option>Other</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>Amount</label>
-          <input type="number" id="expense-amount" step="0.01" placeholder="0.00">
-        </div>
+        <div class="form-group"><label>Amount</label><input type="number" id="expense-amount" step="0.01" placeholder="0.00"></div>
         <button class="btn-sm" id="add-expense-btn">Add Expense</button>
       </div>
-      <table class="data-table">
-        <thead><tr><th>Description</th><th>Category</th><th>Amount</th><th>Action</th></tr></thead>
-        <tbody id="expenses-tbody"></tbody>
-      </table>
+      <table class="data-table"><thead><tr><th>Description</th><th>Category</th><th>Amount</th><th>Action</th></tr></thead><tbody id="expenses-tbody"></tbody></table>
     </div>
   </div>
 </div>
 
 <script>
 /* ============================================================
-   SUPABASE CONFIG (native fetch — no SDK / no CDN needed)
+   SUPABASE CONFIG
    ============================================================ */
 const SUPABASE_URL = 'https://mgdrgjxkypkgskzwh.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dgPB_-8cGnOjxHPIUjd06w_Bn5n0E0O';
@@ -239,7 +187,7 @@ let savings = [], creditExpenses = [], loans = [], dailyExpenses = [];
 let creditChart = null;
 let authMode = 'login';
 
-/* ---------- AUTH HELPERS ---------- */
+/* ---------- SESSION STORAGE ---------- */
 function saveSession(session) {
   if (session) localStorage.setItem('ff_session', JSON.stringify(session));
   else localStorage.removeItem('ff_session');
@@ -255,15 +203,51 @@ function authHeaders(extra = {}) {
     ...extra
   };
   if (s?.access_token) headers['Authorization'] = 'Bearer ' + s.access_token;
+  else headers['Authorization'] = 'Bearer ' + SUPABASE_KEY; // fallback for publishable key
   return headers;
 }
 
+/* ---------- CONNECTION TEST ---------- */
+async function testConnection() {
+  const el = document.getElementById('conn-status');
+  if (!el) return false;
+  el.className = 'conn-testing';
+  el.textContent = 'Checking Supabase connection...';
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/health`, {
+      method: 'GET',
+      headers: { 'apikey': SUPABASE_KEY },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (res.ok || res.status === 401 || res.status === 404) {
+      el.className = 'conn-ok';
+      el.textContent = '✅ Connected to Supabase';
+      return true;
+    } else {
+      el.className = 'conn-bad';
+      el.textContent = `⚠️ Supabase responded (${res.status})`;
+      return false;
+    }
+  } catch (err) {
+    el.className = 'conn-bad';
+    el.textContent = '❌ Cannot reach Supabase — check network/DNS or project status';
+    return false;
+  }
+}
+
+/* ---------- AUTH API ---------- */
 async function apiAuth(path, body) {
   let res;
   try {
     res = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, {
       method: 'POST',
-      headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+      headers: {
+        'apikey': SUPABASE_KEY,
+        'Content-Type': 'application/json'
+      },
       body: JSON.stringify(body)
     });
   } catch (e) {
@@ -359,7 +343,6 @@ authSubmit.addEventListener('click', async () => {
       saveSession(data);
       await enterDashboard(data.user);
     } else if (authMode === 'signup') {
-      // Email confirmation required
       authError.style.color = '#10b981';
       authError.textContent = 'Account created! Check your email to confirm, then log in.';
     } else {
@@ -391,6 +374,7 @@ document.getElementById('logout-btn').addEventListener('click', async () => {
 function showAuth() {
   authScreen.style.display = 'block';
   dashboard.style.display = 'none';
+  testConnection();
 }
 
 async function enterDashboard(user) {
