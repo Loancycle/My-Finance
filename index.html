@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>My Finance · Private</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <style>
   *{margin:0;padding:0;box-sizing:border-box;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
@@ -21,7 +20,7 @@
   .btn-login:disabled{opacity:.6;cursor:not-allowed}
   .auth-switch{margin-top:1rem;font-size:.85rem;color:#64748b}
   .auth-switch a{color:#3b82f6;cursor:pointer;font-weight:600}
-  #auth-error{color:#ef4444;font-size:.85rem;margin-top:.8rem;min-height:1.2rem}
+  #auth-error{color:#ef4444;font-size:.85rem;margin-top:.8rem;min-height:1.2rem;word-break:break-word}
 
   /* DASHBOARD */
   #dashboard{display:none;width:100%;max-width:1400px;height:95vh;background:#fff;border-radius:32px;box-shadow:0 20px 40px rgba(0,0,0,.06);overflow:hidden;flex-direction:row}
@@ -230,18 +229,86 @@
 
 <script>
 /* ============================================================
-   SUPABASE CONFIGURATION (already filled with your project)
+   SUPABASE CONFIG (native fetch — no SDK / no CDN needed)
    ============================================================ */
 const SUPABASE_URL = 'https://mgdrgjxkypkgskzwh.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_dgPB_-8cGnOjxHPIUjd06w_Bn5n0E0O';
-
-const { createClient } = supabase;
-const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const SUPABASE_KEY = 'sb_publishable_dgPB_-8cGnOjxHPIUjd06w_Bn5n0E0O';
 
 let currentUser = null;
 let savings = [], creditExpenses = [], loans = [], dailyExpenses = [];
 let creditChart = null;
 let authMode = 'login';
+
+/* ---------- AUTH HELPERS ---------- */
+function saveSession(session) {
+  if (session) localStorage.setItem('ff_session', JSON.stringify(session));
+  else localStorage.removeItem('ff_session');
+}
+function getSession() {
+  try { return JSON.parse(localStorage.getItem('ff_session')); } catch { return null; }
+}
+function authHeaders(extra = {}) {
+  const s = getSession();
+  const headers = {
+    'apikey': SUPABASE_KEY,
+    'Content-Type': 'application/json',
+    ...extra
+  };
+  if (s?.access_token) headers['Authorization'] = 'Bearer ' + s.access_token;
+  return headers;
+}
+
+async function apiAuth(path, body) {
+  let res;
+  try {
+    res = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, {
+      method: 'POST',
+      headers: { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+  } catch (e) {
+    throw new Error('Network error: could not reach Supabase. Check your internet or if the project is active.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.msg || data.error_description || data.error || `Auth error (${res.status})`);
+  return data;
+}
+
+async function apiUser(token) {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + token }
+  });
+  if (!res.ok) throw new Error('Session invalid');
+  return res.json();
+}
+
+/* ---------- REST TABLE HELPERS ---------- */
+async function restSelect(table) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?select=*&order=created_at.desc`, {
+    headers: authHeaders()
+  });
+  if (!res.ok) throw new Error(`Load ${table} failed (${res.status})`);
+  return res.json();
+}
+async function restInsert(table, row) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
+    method: 'POST',
+    headers: authHeaders({ 'Prefer': 'return=representation' }),
+    body: JSON.stringify(row)
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Insert ${table} failed (${res.status})`);
+  }
+  return res.json();
+}
+async function restDelete(table, id) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}`, {
+    method: 'DELETE',
+    headers: authHeaders()
+  });
+  if (!res.ok) throw new Error(`Delete failed (${res.status})`);
+}
 
 /* ---------- AUTH UI ---------- */
 const authScreen = document.getElementById('auth-screen');
@@ -274,94 +341,101 @@ authSubmit.addEventListener('click', async () => {
   authError.style.color = '#ef4444';
   authError.textContent = '';
 
-  if (!email || !password) {
-    authError.textContent = 'Enter email and password.';
-    return;
-  }
-  if (password.length < 6) {
-    authError.textContent = 'Password must be at least 6 characters.';
-    return;
-  }
+  if (!email || !password) { authError.textContent = 'Enter email and password.'; return; }
+  if (password.length < 6) { authError.textContent = 'Password must be at least 6 characters.'; return; }
 
   authSubmit.disabled = true;
   authSubmit.textContent = 'Please wait...';
 
   try {
+    let data;
     if (authMode === 'signup') {
-      const { error } = await db.auth.signUp({ email, password });
-      if (error) throw error;
-
-      const { data } = await db.auth.getSession();
-      if (!data.session) {
-        authError.style.color = '#10b981';
-        authError.textContent = 'Account created! Check your email to confirm, then log in.';
-        authSubmit.disabled = false;
-        authSubmit.textContent = 'Create Account';
-        return;
-      }
+      data = await apiAuth('signup', { email, password });
     } else {
-      const { error } = await db.auth.signInWithPassword({ email, password });
-      if (error) throw error;
+      data = await apiAuth('token?grant_type=password', { email, password });
+    }
+
+    if (data.access_token && data.user) {
+      saveSession(data);
+      await enterDashboard(data.user);
+    } else if (authMode === 'signup') {
+      // Email confirmation required
+      authError.style.color = '#10b981';
+      authError.textContent = 'Account created! Check your email to confirm, then log in.';
+    } else {
+      throw new Error('Login failed: no session returned.');
     }
   } catch (err) {
     authError.textContent = err.message || 'Authentication failed.';
+  } finally {
     authSubmit.disabled = false;
     authSubmit.textContent = authMode === 'signup' ? 'Create Account' : 'Log In';
   }
 });
 
 document.getElementById('logout-btn').addEventListener('click', async () => {
-  await db.auth.signOut();
-});
-
-/* ---------- AUTH STATE ---------- */
-db.auth.onAuthStateChange(async (event, session) => {
-  if (session?.user) {
-    currentUser = session.user;
-    authScreen.style.display = 'none';
-    dashboard.style.display = 'flex';
-    await loadAllData();
-  } else {
-    currentUser = null;
-    authScreen.style.display = 'block';
-    dashboard.style.display = 'none';
-    authSubmit.disabled = false;
-    authSubmit.textContent = authMode === 'signup' ? 'Create Account' : 'Log In';
+  const s = getSession();
+  if (s?.access_token) {
+    try {
+      await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+        method: 'POST',
+        headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + s.access_token }
+      });
+    } catch {}
   }
+  saveSession(null);
+  currentUser = null;
+  showAuth();
 });
 
+function showAuth() {
+  authScreen.style.display = 'block';
+  dashboard.style.display = 'none';
+}
+
+async function enterDashboard(user) {
+  currentUser = user;
+  authScreen.style.display = 'none';
+  dashboard.style.display = 'flex';
+  await loadAllData();
+}
+
+/* ---------- RESTORE SESSION ON LOAD ---------- */
 (async () => {
-  const { data } = await db.auth.getSession();
-  if (data.session?.user) {
-    currentUser = data.session.user;
-    authScreen.style.display = 'none';
-    dashboard.style.display = 'flex';
-    await loadAllData();
+  const s = getSession();
+  if (s?.access_token) {
+    try {
+      const user = await apiUser(s.access_token);
+      await enterDashboard(user);
+    } catch {
+      saveSession(null);
+      showAuth();
+    }
+  } else {
+    showAuth();
   }
 })();
 
 /* ---------- LOAD DATA ---------- */
 async function loadAllData() {
   if (!currentUser) return;
-
-  const [s, c, l, e] = await Promise.all([
-    db.from('savings').select('*').order('created_at', { ascending: false }),
-    db.from('credit_expenses').select('*').order('created_at', { ascending: false }),
-    db.from('loans').select('*').order('created_at', { ascending: false }),
-    db.from('expenses').select('*').order('created_at', { ascending: false })
-  ]);
-
-  if (s.error) console.error('savings:', s.error);
-  if (c.error) console.error('credit:', c.error);
-  if (l.error) console.error('loans:', l.error);
-  if (e.error) console.error('expenses:', e.error);
-
-  savings = s.data || [];
-  creditExpenses = c.data || [];
-  loans = l.data || [];
-  dailyExpenses = e.data || [];
-
-  renderAll();
+  try {
+    const [s, c, l, e] = await Promise.all([
+      restSelect('savings'),
+      restSelect('credit_expenses'),
+      restSelect('loans'),
+      restSelect('expenses')
+    ]);
+    savings = s || [];
+    creditExpenses = c || [];
+    loans = l || [];
+    dailyExpenses = e || [];
+    renderAll();
+  } catch (err) {
+    console.error(err);
+    document.getElementById('summary-tbody').innerHTML =
+      `<tr><td colspan="4" class="empty">Error loading data: ${escapeHtml(err.message)}</td></tr>`;
+  }
 }
 
 /* ---------- TAB SWITCHING ---------- */
@@ -371,13 +445,12 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.classList.add('active');
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.getElementById(btn.dataset.tab + '-page').classList.add('active');
-
     if (btn.dataset.tab === 'summary') renderSummary();
     if (btn.dataset.tab === 'credit') renderCreditChart();
   });
 });
 
-/* ---------- RENDER ALL ---------- */
+/* ---------- RENDER ---------- */
 function renderAll() {
   renderSavings();
   renderCredit();
@@ -468,30 +541,29 @@ function renderExpenses() {
 function bindDelete(table) {
   document.querySelectorAll(`button[data-del="${table}"]`).forEach(btn => {
     btn.onclick = async () => {
-      const id = btn.dataset.id;
-      await db.from(table).delete().eq('id', id);
-      await loadAllData();
+      try {
+        await restDelete(table, btn.dataset.id);
+        await loadAllData();
+      } catch (err) {
+        alert(err.message);
+      }
     };
   });
 }
 
-/* ---------- CREDIT CHART ---------- */
+/* ---------- CHART ---------- */
 function renderCreditChart() {
   const canvas = document.getElementById('creditPieChart');
   if (!canvas) return;
-
   const totals = {};
   creditExpenses.forEach(c => {
     const cat = c.category || 'Other';
     totals[cat] = (totals[cat] || 0) + Number(c.amount);
   });
-
   const labels = Object.keys(totals);
   const data = Object.values(totals);
   const colors = ['#3b82f6','#f97316','#8b5cf6','#10b981','#ef4444','#f59e0b','#64748b'];
-
   if (creditChart) creditChart.destroy();
-
   if (!labels.length) {
     creditChart = new Chart(canvas.getContext('2d'), {
       type: 'pie',
@@ -499,21 +571,10 @@ function renderCreditChart() {
     });
     return;
   }
-
   creditChart = new Chart(canvas.getContext('2d'), {
     type: 'pie',
-    data: {
-      labels,
-      datasets: [{
-        data,
-        backgroundColor: colors.slice(0, labels.length),
-        borderWidth: 0
-      }]
-    },
-    options: {
-      responsive: true,
-      plugins: { legend: { position: 'bottom' } }
-    }
+    data: { labels, datasets: [{ data, backgroundColor: colors.slice(0, labels.length), borderWidth: 0 }] },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
   });
 }
 
@@ -535,39 +596,16 @@ function renderSummary() {
 
   savings.forEach(s => {
     const signed = s.type === 'in' ? Number(s.amount) : -Number(s.amount);
-    tbody.innerHTML += `<tr>
-      <td>🏦 Savings</td>
-      <td>${escapeHtml(s.name)}</td>
-      <td>${s.type === 'in' ? 'Deposit' : 'Withdrawal'}</td>
-      <td>₱${signed.toFixed(2)}</td>
-    </tr>`;
+    tbody.innerHTML += `<tr><td>🏦 Savings</td><td>${escapeHtml(s.name)}</td><td>${s.type === 'in' ? 'Deposit' : 'Withdrawal'}</td><td>₱${signed.toFixed(2)}</td></tr>`;
   });
-
   creditExpenses.forEach(c => {
-    tbody.innerHTML += `<tr>
-      <td>💳 Credit</td>
-      <td>${escapeHtml(c.merchant)}</td>
-      <td>${escapeHtml(c.category)}</td>
-      <td>₱${Number(c.amount).toFixed(2)}</td>
-    </tr>`;
+    tbody.innerHTML += `<tr><td>💳 Credit</td><td>${escapeHtml(c.merchant)}</td><td>${escapeHtml(c.category)}</td><td>₱${Number(c.amount).toFixed(2)}</td></tr>`;
   });
-
   loans.forEach(l => {
-    tbody.innerHTML += `<tr>
-      <td>🏛️ Loan</td>
-      <td>${escapeHtml(l.bank)}</td>
-      <td>Interest ₱${Number(l.interest).toFixed(2)}/mo</td>
-      <td>₱${Number(l.principal).toFixed(2)}</td>
-    </tr>`;
+    tbody.innerHTML += `<tr><td>🏛️ Loan</td><td>${escapeHtml(l.bank)}</td><td>Interest ₱${Number(l.interest).toFixed(2)}/mo</td><td>₱${Number(l.principal).toFixed(2)}</td></tr>`;
   });
-
   dailyExpenses.forEach(e => {
-    tbody.innerHTML += `<tr>
-      <td>🧾 Expense</td>
-      <td>${escapeHtml(e.description)}</td>
-      <td>${escapeHtml(e.category)}</td>
-      <td>₱${Number(e.amount).toFixed(2)}</td>
-    </tr>`;
+    tbody.innerHTML += `<tr><td>🧾 Expense</td><td>${escapeHtml(e.description)}</td><td>${escapeHtml(e.category)}</td><td>₱${Number(e.amount).toFixed(2)}</td></tr>`;
   });
 
   if (!tbody.innerHTML) {
@@ -576,95 +614,53 @@ function renderSummary() {
 }
 
 /* ---------- ADD ACTIONS ---------- */
-document.getElementById('add-savings-btn').addEventListener('click', async () => {
+async function addRow(table, row, clearIds) {
+  try {
+    row.user_id = currentUser.id;
+    await restInsert(table, row);
+    clearIds.forEach(id => document.getElementById(id).value = '');
+    await loadAllData();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+document.getElementById('add-savings-btn').addEventListener('click', () => {
   const name = document.getElementById('savings-name').value.trim();
   const amount = parseFloat(document.getElementById('savings-amount').value);
   const type = document.getElementById('savings-type').value;
-
-  if (!name || isNaN(amount) || amount <= 0) {
-    alert('Enter a valid bank/wallet name and amount.');
-    return;
-  }
-
-  const { error } = await db.from('savings').insert({
-    name, amount, type, user_id: currentUser.id
-  });
-  if (error) return alert('Save failed: ' + error.message);
-
-  document.getElementById('savings-name').value = '';
-  document.getElementById('savings-amount').value = '';
-  await loadAllData();
+  if (!name || isNaN(amount) || amount <= 0) return alert('Enter valid bank and amount.');
+  addRow('savings', { name, amount, type }, ['savings-name','savings-amount']);
 });
 
-document.getElementById('add-credit-btn').addEventListener('click', async () => {
+document.getElementById('add-credit-btn').addEventListener('click', () => {
   const merchant = document.getElementById('credit-merchant').value.trim();
   const category = document.getElementById('credit-category').value;
   const amount = parseFloat(document.getElementById('credit-amount').value);
-
-  if (!merchant || isNaN(amount) || amount <= 0) {
-    alert('Enter a merchant and amount.');
-    return;
-  }
-
-  const { error } = await db.from('credit_expenses').insert({
-    merchant, category, amount, user_id: currentUser.id
-  });
-  if (error) return alert('Save failed: ' + error.message);
-
-  document.getElementById('credit-merchant').value = '';
-  document.getElementById('credit-amount').value = '';
-  await loadAllData();
+  if (!merchant || isNaN(amount) || amount <= 0) return alert('Enter merchant and amount.');
+  addRow('credit_expenses', { merchant, category, amount }, ['credit-merchant','credit-amount']);
 });
 
-document.getElementById('add-loan-btn').addEventListener('click', async () => {
+document.getElementById('add-loan-btn').addEventListener('click', () => {
   const bank = document.getElementById('loan-bank').value.trim();
   const principal = parseFloat(document.getElementById('loan-principal').value);
   const interest = parseFloat(document.getElementById('loan-interest').value);
-
-  if (!bank || isNaN(principal) || isNaN(interest)) {
-    alert('Enter all loan fields.');
-    return;
-  }
-
-  const { error } = await db.from('loans').insert({
-    bank, principal, interest, user_id: currentUser.id
-  });
-  if (error) return alert('Save failed: ' + error.message);
-
-  document.getElementById('loan-bank').value = '';
-  document.getElementById('loan-principal').value = '';
-  document.getElementById('loan-interest').value = '';
-  await loadAllData();
+  if (!bank || isNaN(principal) || isNaN(interest)) return alert('Enter all loan fields.');
+  addRow('loans', { bank, principal, interest }, ['loan-bank','loan-principal','loan-interest']);
 });
 
-document.getElementById('add-expense-btn').addEventListener('click', async () => {
+document.getElementById('add-expense-btn').addEventListener('click', () => {
   const description = document.getElementById('expense-desc').value.trim();
   const category = document.getElementById('expense-category').value;
   const amount = parseFloat(document.getElementById('expense-amount').value);
-
-  if (!description || isNaN(amount) || amount <= 0) {
-    alert('Enter a description and amount.');
-    return;
-  }
-
-  const { error } = await db.from('expenses').insert({
-    description, category, amount, user_id: currentUser.id
-  });
-  if (error) return alert('Save failed: ' + error.message);
-
-  document.getElementById('expense-desc').value = '';
-  document.getElementById('expense-amount').value = '';
-  await loadAllData();
+  if (!description || isNaN(amount) || amount <= 0) return alert('Enter description and amount.');
+  addRow('expenses', { description, category, amount }, ['expense-desc','expense-amount']);
 });
 
 /* ---------- UTIL ---------- */
 function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, c => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   }[c]));
 }
 </script>
